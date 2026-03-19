@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ボールマージゲーム</title>
+<style>
+body { margin:0; font-family:sans-serif; background:#eaf4ff; text-align:center; }
+h1{ margin:10px; }
+#ui{ display:flex; justify-content:center; gap:20px; align-items:center; }
+canvas{ background:#fff; border:3px solid #333; border-radius:10px; }
+#next{ width:80px; height:80px; border:2px solid #555; border-radius:10px; background:#fff; }
+#score{ font-size:18px; }
+</style>
+</head>
+<body>
+<h1>🏀 ボールマージゲーム</h1>
+<div id="ui">
+<div>次 → <canvas id="next"></canvas></div>
+<div id="score">スコア: 0</div>
+</div>
+<canvas id="game" width="320" height="500"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const nextCanvas = document.getElementById("next");
+const nctx = nextCanvas.getContext("2d");
+
+const balls = [
+ {name:"卓球", r:10},
+ {name:"ゴルフ", r:12},
+ {name:"野球", r:16},
+ {name:"テニス", r:20},
+ {name:"バレー", r:26},
+ {name:"サッカー", r:32},
+ {name:"バスケ", r:38}
+];
+
+let objects = [];
+let gravity = 0.4;
+let score = 0;
+let nextType = 0;
+let gameOver = false;
+
+function randType(){ return Math.floor(Math.random()*3); }
+nextType = randType();
+
+canvas.addEventListener("click", e => {
+ if(gameOver) return;
+ const rect = canvas.getBoundingClientRect();
+ const x = e.clientX - rect.left;
+ spawn(x, nextType);
+ nextType = randType();
+});
+
+function spawn(x,type){
+ objects.push({x, y:0, vx:0, vy:0, type});
+}
+
+function update(){
+ for(let o of objects){
+  o.vy += gravity;
+  o.y += o.vy;
+  o.x += o.vx;
+
+  let r = balls[o.type].r;
+
+  // 壁
+  if(o.x - r < 0){ o.x = r; o.vx *= -0.5; }
+  if(o.x + r > canvas.width){ o.x = canvas.width - r; o.vx *= -0.5; }
+
+  // 床
+  if(o.y + r > canvas.height){ o.y = canvas.height - r; o.vy *= -0.3; }
+ }
+
+ // 衝突 & 合体
+ for(let i=0;i<objects.length;i++){
+  for(let j=i+1;j<objects.length;j++){
+   let a=objects[i], b=objects[j];
+   let dx=a.x-b.x, dy=a.y-b.y;
+   let dist=Math.sqrt(dx*dx+dy*dy);
+   let ar=balls[a.type].r, br=balls[b.type].r;
+
+   if(dist < ar+br){
+    if(a.type===b.type && a.type<balls.length-1){
+      objects.splice(j,1);
+      objects.splice(i,1);
+      objects.push({
+        x:(a.x+b.x)/2,
+        y:(a.y+b.y)/2,
+        vx:0, vy:0,
+        type:a.type+1
+      });
+      score += (a.type+1)*10;
+      return;
+    } else {
+      // 反発
+      let angle=Math.atan2(dy,dx);
+      let force=0.5;
+      a.vx += Math.cos(angle)*force;
+      a.vy += Math.sin(angle)*force;
+      b.vx -= Math.cos(angle)*force;
+      b.vy -= Math.sin(angle)*force;
+    }
+   }
+  }
+ }
+
+ // ゲームオーバーライン
+ for(let o of objects){
+  if(o.y < 30){ gameOver = true; }
+ }
+}
+
+function drawBall(ctx,x,y,type){
+ let r = balls[type].r;
+
+ // ベース色
+ const colors=["#ffffff","#f5f5f5","#ffffff","#ccff66","#ffffff","#ffffff","#ff9933"];
+ ctx.beginPath();
+ ctx.arc(x,y,r,0,Math.PI*2);
+ ctx.fillStyle = colors[type];
+ ctx.fill();
+
+ // 簡易模様
+ ctx.strokeStyle = "#000";
+ if(type===2){ // 野球
+  ctx.beginPath(); ctx.arc(x,y,r-3,0,Math.PI*2); ctx.stroke();
+ }
+ if(type===6){ // バスケ
+  ctx.beginPath(); ctx.arc(x,y,r-3,0,Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x-r,y); ctx.lineTo(x+r,y); ctx.stroke();
+ }
+ if(type===5){ // サッカー
+  ctx.beginPath(); ctx.arc(x,y,r-3,0,Math.PI*2); ctx.stroke();
+ }
+
+ ctx.fillStyle="black";
+ ctx.font="10px sans-serif";
+ ctx.textAlign="center";
+ ctx.fillText(balls[type].name,x,y+3);
+}
+
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ // ライン
+ ctx.strokeStyle="red";
+ ctx.beginPath();
+ ctx.moveTo(0,30);
+ ctx.lineTo(canvas.width,30);
+ ctx.stroke();
+
+ for(let o of objects){
+  drawBall(ctx,o.x,o.y,o.type);
+ }
+
+ document.getElementById("score").textContent = "スコア: "+score;
+
+ if(gameOver){
+  ctx.fillStyle="rgba(0,0,0,0.5)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle="#fff";
+  ctx.font="30px sans-serif";
+  ctx.fillText("GAME OVER",160,250);
+ }
+}
+
+function drawNext(){
+ nctx.clearRect(0,0,80,80);
+ drawBall(nctx,40,40,nextType);
+}
+
+function loop(){
+ update();
+ draw();
+ drawNext();
+ requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
